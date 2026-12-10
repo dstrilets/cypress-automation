@@ -6,7 +6,10 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "cy:qa": "cypress run --config-file cypress.qauto.config.js",
-    "cy:qa2": "cypress run --config-file cypress.qauto2.config.js"
+    "cy:qa2": "cypress run --config-file cypress.qauto2.config.js",
+    "cy:firefox": "cypress run --config-file cypress.qauto.config.js --browser firefox",
+    "docker:build": "docker build --platform linux/amd64 -t cypress-firefox .",
+    "docker:firefox": "docker run --rm --platform linux/amd64 -v \"$PWD/cypress.env.json:/app/cypress.env.json:ro\" cypress-firefox"
   },
   "repository": {
     "type": "git",
@@ -21,7 +24,7 @@
   },
   "homepage": "https://github.com/dstrilets/cypress-automation#readme",
   "devDependencies": {
-    "cypress": "^16.2.1",
+    "cypress": "15.0.0",
     "mochawesome": "^8.1.1",
     "mochawesome-merge": "^5.1.1",
     "mochawesome-report-generator": "^6.3.2"
