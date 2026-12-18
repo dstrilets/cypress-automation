@@ -1,0 +1,43 @@
+name: Cypress Docker Tests
+
+on:
+  push:
+    branches:
+      - feat-cypress-github-actions
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  cypress-tests:
+    runs-on: ubuntu-latest
+
+    container:
+      image: cypress/included:16.2.1
+      options: --user 0
+
+    env:
+      CYPRESS_username: ${{ secrets.HTTP_USERNAME }}
+      CYPRESS_password: ${{ secrets.HTTP_PASSWORD }}
+      CYPRESS_qautoEmail: ${{ secrets.QAUTO_EMAIL }}
+      CYPRESS_qautoPassword: ${{ secrets.QAUTO_PASSWORD }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          CYPRESS_INSTALL_BINARY: 0
+
+      - name: Run Cypress tests in Docker
+        run: npm run cy:qa -- --browser chrome
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-reports
+          path: cypress/reports/
