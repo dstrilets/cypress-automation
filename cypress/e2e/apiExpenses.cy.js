@@ -1,7 +1,11 @@
 const garagePage = require('../pages/garagePage');
 
 describe('API Expenses tests', () => {
+    let createdCarId = null;
+
     beforeEach(() => {
+        createdCarId = null;
+
         cy.env([
             'username',
             'password',
@@ -38,15 +42,29 @@ describe('API Expenses tests', () => {
         });
     });
 
-    it('should create a car via UI, verify it via API and create an expense', () => {
-        // 1. Intercept car creation request
-        cy.intercept('POST', '**/api/cars').as('createCar');
+    afterEach(() => {
+        if (createdCarId !== null) {
+            cy.request({
+                method: 'DELETE',
+                url: `/api/cars/${createdCarId}`
+            }).then((response) => {
+                expect(response.status).to.eq(200);
+            });
+        }
+    });
 
-        // 2. Create car through UI
+    it('should create a car via UI, verify it via API and create an expense', () => {
+        cy.intercept('POST', '**/api/cars', (req) => {
+            req.continue((res) => {
+                if (res.statusCode === 201 && res.body?.data?.id) {
+                    createdCarId = res.body.data.id;
+                }
+            });
+        }).as('createCar');
+
         garagePage.openAddCarModal();
         garagePage.addCar('Audi', 'TT', 10000);
 
-        // 3. Validate POST response and save car ID
         cy.wait('@createCar').then(({ response }) => {
             expect(response, 'Create car response').to.exist;
             expect(response.statusCode).to.eq(201);
@@ -55,7 +73,8 @@ describe('API Expenses tests', () => {
             const carId = response.body.data.id;
             expect(carId).to.exist;
 
-            // 4. Get cars through API and verify created car
+            createdCarId = carId;
+
             cy.request({
                 method: 'GET',
                 url: '/api/cars'
@@ -72,7 +91,6 @@ describe('API Expenses tests', () => {
                 expect(createdCar.model).to.eq('TT');
                 expect(createdCar.mileage).to.eq(10000);
 
-                // 5. Prepare expense data
                 const expenseData = {
                     carId: carId,
                     reportedAt: new Date().toISOString().split('T')[0],
@@ -81,7 +99,6 @@ describe('API Expenses tests', () => {
                     totalCost: 60
                 };
 
-                // 6. Create expense through API
                 cy.createExpense(expenseData).then((apiResponse) => {
                     expect([200, 201]).to.include(apiResponse.status);
                     expect(apiResponse.body.status).to.eq('ok');
@@ -94,7 +111,6 @@ describe('API Expenses tests', () => {
                     expect(createdExpense.liters).to.eq(30);
                     expect(createdExpense.totalCost).to.eq(60);
 
-                    // 7. Open Fuel Expenses page
                     cy.env(['username', 'password']).then((env) => {
                         cy.visit('/panel/expenses', {
                             auth: {
@@ -104,7 +120,6 @@ describe('API Expenses tests', () => {
                         });
                     });
 
-                    // 8. Verify created expense through UI
                     cy.contains('tr', '10100').within(() => {
                         cy.contains('30L').should('be.visible');
                         cy.contains('60.00').should('be.visible');

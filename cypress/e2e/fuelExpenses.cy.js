@@ -2,7 +2,11 @@ const garagePage = require('../pages/garagePage');
 const fuelExpensesPage = require('../pages/fuelExpensesPage');
 
 describe('Fuel expenses tests', () => {
+    let createdCarId = null;
+
     beforeEach(() => {
+        createdCarId = null;
+
         cy.env([
             'username',
             'password',
@@ -43,40 +47,49 @@ describe('Fuel expenses tests', () => {
         });
     });
 
-    it('should add fuel expense to a car', () => {
-        // Intercept car creation request
-        cy.intercept('POST', '**/api/cars').as('createCar');
+    afterEach(() => {
+        if (createdCarId !== null) {
+            cy.request({
+                method: 'DELETE',
+                url: `/api/cars/${createdCarId}`
+            }).then((response) => {
+                expect(response.status).to.eq(200);
+            });
+        }
+    });
 
-        // Create car through UI
+    it('should add fuel expense to a car', () => {
+        cy.intercept('POST', '**/api/cars', (req) => {
+            req.continue((res) => {
+                if (res.statusCode === 201 && res.body?.data?.id) {
+                    createdCarId = res.body.data.id;
+                }
+            });
+        }).as('createCar');
+
         garagePage.openAddCarModal();
         garagePage.addCar('Audi', 'TT', 10000);
 
-        // Verify car creation response
         cy.wait('@createCar').then(({ response }) => {
             expect(response.statusCode).to.eq(201);
-
             expect(response.body.data).to.have.property('id');
 
-            cy.wrap(response.body.data.id).as('createdCarId');
+            createdCarId = response.body.data.id;
         });
 
         garagePage.verifyCarExists('Audi', 'TT');
 
-        // Intercept expense creation
         cy.intercept('POST', '**/api/expenses').as('createExpense');
 
-        // Create expense through UI
         fuelExpensesPage.openAddExpenseModal();
         fuelExpensesPage.addExpense(10100, 30, 60);
 
-        // Verify expense creation response
         cy.wait('@createExpense').then(({ response }) => {
             expect(response.statusCode).to.eq(200);
-
             expect(response.body.data).to.have.property('id');
+            expect(response.body.data.carId).to.eq(createdCarId);
         });
 
-        // Navigate to expenses
         cy.get('a[href="/panel/expenses"]:visible')
             .first()
             .click();
@@ -84,7 +97,6 @@ describe('Fuel expenses tests', () => {
         cy.url()
             .should('include', '/panel/expenses');
 
-        // Verify expense data
         cy.contains('10100').should('be.visible');
         cy.contains('30L').should('be.visible');
 

@@ -1,7 +1,11 @@
 const garagePage = require('../pages/garagePage');
 
 describe('Garage tests', () => {
+    let createdCarId = null;
+
     beforeEach(() => {
+        createdCarId = null;
+
         cy.env([
             'username',
             'password',
@@ -33,49 +37,64 @@ describe('Garage tests', () => {
         });
     });
 
+    afterEach(() => {
+        if (createdCarId !== null) {
+            cy.request({
+                method: 'DELETE',
+                url: `/api/cars/${createdCarId}`
+            }).then((response) => {
+                expect(response.status).to.eq(200);
+            });
+        }
+    });
+
     it('should add a car and validate API responses', () => {
-        // Intercept car creation request
-        cy.intercept('POST', '**/api/cars').as('createCar');
+        // Intercept car creation and save car ID
+        cy.intercept('POST', '**/api/cars', (req) => {
+            req.continue((res) => {
+                if (res.statusCode === 201 && res.body?.data?.id) {
+                    createdCarId = res.body.data.id;
+                }
+            });
+        }).as('createCar');
 
         // Create car through UI
         garagePage.openAddCarModal();
         garagePage.addCar('Audi', 'TT', 10000);
 
-        // Validate POST response and save car ID
+        // Validate POST response
         cy.wait('@createCar').then(({ response }) => {
             expect(response, 'Create car response').to.exist;
             expect(response.statusCode).to.eq(201);
             expect(response.body.status).to.eq('ok');
             expect(response.body.data.id).to.exist;
 
-            cy.wrap(response.body.data.id).as('createdCarId');
+            createdCarId = response.body.data.id;
         });
 
         // Verify car in Garage UI
         garagePage.verifyCarExists('Audi', 'TT');
 
         // Get cars via API and verify the created car
-        cy.get('@createdCarId').then((carId) => {
-            cy.request({
-                method: 'GET',
-                url: '/api/cars'
-            }).then((response) => {
-                expect(response.status).to.eq(200);
-                expect(response.body.status).to.eq('ok');
+        cy.request({
+            method: 'GET',
+            url: '/api/cars'
+        }).then((response) => {
+            expect(response.status).to.eq(200);
+            expect(response.body.status).to.eq('ok');
 
-                const createdCar = response.body.data.find(
-                    (car) => car.id === carId
-                );
+            const createdCar = response.body.data.find(
+                (car) => car.id === createdCarId
+            );
 
-                expect(
-                    createdCar,
-                    'Created car exists in API response'
-                ).to.exist;
+            expect(
+                createdCar,
+                'Created car exists in API response'
+            ).to.exist;
 
-                expect(createdCar.brand).to.eq('Audi');
-                expect(createdCar.model).to.eq('TT');
-                expect(createdCar.mileage).to.eq(10000);
-            });
+            expect(createdCar.brand).to.eq('Audi');
+            expect(createdCar.model).to.eq('TT');
+            expect(createdCar.mileage).to.eq(10000);
         });
     });
 });
